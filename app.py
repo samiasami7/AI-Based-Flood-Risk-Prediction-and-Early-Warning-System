@@ -4,11 +4,14 @@ import numpy as np
 import joblib
 import plotly.express as px
 from pathlib import Path
+import plotly.io as pio
+pio.templates.default = "plotly_white"
 
 APP_DIR = Path(__file__).parent
 DATA_PATH = APP_DIR / "Final-Rainfall_Report.csv"
 FLOOD_PREDICTION_DATA_PATH = APP_DIR / "district_monthly_flood_prediction_dataset.csv"
 FLOOD_COMPARISON_PATH = APP_DIR / "district_flood_six_model_comparison.csv"
+CANDIDATE_EVIDENCE_PATH = APP_DIR / "flood_non_flood_candidates.csv"
 MODELS_PATH = APP_DIR / "rainfall_all_six_models.joblib"
 META_PATH = APP_DIR / "rainfall_model_metadata.joblib"
 COMPARISON_PATH = APP_DIR / "rainfall_six_model_comparison.csv"
@@ -19,15 +22,114 @@ st.set_page_config(page_title="Bangladesh Flood Prediction Research", page_icon=
 
 st.markdown("""
 <style>
-.main {background:#f5f8fc;}
-.block-container {padding-top:1.5rem; padding-bottom:2rem;}
-.hero {padding:1.4rem 1.6rem; border-radius:18px; color:white;
-background:linear-gradient(115deg,#0b2e59,#146b9c 65%,#39a6b8); margin-bottom:1rem;}
-.hero h1 {font-size:2rem; margin:0 0 .35rem 0;}
-.hero p {margin:0; opacity:.9;}
-div[data-testid="stMetric"] {background:white; padding:14px; border-radius:13px; border:1px solid #e5edf5;}
-section[data-testid="stSidebar"] {background:#edf4fa;}
-.small-note {color:#526579; font-size:.9rem;}
+/* Colour-only styling: white surfaces, dark readable text, and the existing blue hero. */
+:root, html, body, [data-testid="stAppViewContainer"],
+[data-testid="stMain"], .stApp {
+    background-color: #ffffff !important;
+    color: #172b45 !important;
+}
+
+[data-testid="stHeader"] {
+    background: #ffffff !important;
+}
+
+.block-container {
+    padding-top: 1.5rem;
+    padding-bottom: 2rem;
+}
+
+/* Keep the existing blue gradient header unchanged. */
+.hero {
+    padding: 1.4rem 1.6rem;
+    border-radius: 18px;
+    color: #ffffff !important;
+    background: linear-gradient(115deg, #0b2e59, #146b9c 65%, #39a6b8);
+    margin-bottom: 1rem;
+}
+.hero h1, .hero p {
+    color: #ffffff !important;
+}
+.hero h1 {
+    font-size: 2rem;
+    margin: 0 0 .35rem 0;
+}
+.hero p {
+    margin: 0;
+    opacity: .95;
+}
+
+/* White sidebar with readable navy writing. */
+section[data-testid="stSidebar"],
+section[data-testid="stSidebar"] > div {
+    background-color: #ffffff !important;
+}
+section[data-testid="stSidebar"] * {
+    color: #183247 !important;
+}
+
+/* Main headings and ordinary writing. */
+[data-testid="stMain"] h1,
+[data-testid="stMain"] h2,
+[data-testid="stMain"] h3,
+[data-testid="stMain"] h4,
+[data-testid="stMain"] p,
+[data-testid="stMain"] label,
+[data-testid="stMain"] li,
+[data-testid="stMain"] .stMarkdown {
+    color: #172b45;
+}
+
+/* White metric cards with subtle blue borders. */
+div[data-testid="stMetric"] {
+    background: #ffffff !important;
+    padding: 14px;
+    border-radius: 13px;
+    border: 1px solid #dbe5ef;
+}
+div[data-testid="stMetric"] label,
+div[data-testid="stMetric"] [data-testid="stMetricLabel"],
+div[data-testid="stMetric"] [data-testid="stMetricValue"],
+div[data-testid="stMetric"] [data-testid="stMetricDelta"] {
+    color: #183247 !important;
+}
+
+/* Force Streamlit alerts (including warning alerts) to stay light.
+   Streamlit can apply a dark warning colour to an inner wrapper, so
+   explicitly override every alert layer and its text. */
+div[data-testid="stAlert"],
+div[data-testid="stAlert"] > div,
+div[data-testid="stAlert"] [data-testid="stAlertContent"],
+div[data-testid="stAlert"] [data-testid="stMarkdownContainer"] {
+    background: #edf5ff !important;
+    background-color: #edf5ff !important;
+    color: #172b45 !important;
+    border-color: #d7e7f8 !important;
+}
+div[data-testid="stAlert"] * {
+    color: #172b45 !important;
+    -webkit-text-fill-color: #172b45 !important;
+}
+div[data-testid="stAlert"] svg {
+    fill: #2563a6 !important;
+    color: #2563a6 !important;
+}
+
+/* White input controls. */
+input, textarea, [data-baseweb="select"] > div {
+    background-color: #ffffff !important;
+    color: #183247 !important;
+}
+
+/* White table/dataframe surfaces. */
+[data-testid="stDataFrame"],
+[data-testid="stTable"] {
+    background: #ffffff !important;
+}
+
+.small-note {
+    color: #526579;
+    font-size: .9rem;
+}
 </style>
 """, unsafe_allow_html=True)
 
@@ -36,6 +138,8 @@ def load_data():
     if not DATA_PATH.exists():
         return None
     df = pd.read_csv(DATA_PATH, low_memory=False)
+    # Remove completely empty CSV rows; retain partially populated records for auditing.
+    df = df.dropna(how="all").copy()
     for c in ["Year", "Month"]:
         if c in df.columns:
             df[c] = pd.to_numeric(df[c], errors="coerce")
@@ -104,16 +208,25 @@ if page == "Overview":
             counts = df.groupby("Year").size().reset_index(name="Records")
             fig = px.area(counts, x="Year", y="Records", template="plotly_white",
                           color_discrete_sequence=["#1686a7"])
-            fig.update_layout(height=330, margin=dict(l=10,r=10,t=20,b=10))
-            st.plotly_chart(fig, use_container_width=True)
+            fig.update_layout(
+                height=330, margin=dict(l=10,r=10,t=20,b=10),
+                template="plotly_white", paper_bgcolor="#ffffff",
+                plot_bgcolor="#ffffff", font=dict(color="#172b45")
+            )
+            st.plotly_chart(fig, use_container_width=True, theme=None)
     with right:
         st.markdown("#### Supporting rainfall-label distribution")
         if len(labeled):
             dist = labeled[target].map({0:"No",1:"Yes"}).value_counts().rename_axis("Class").reset_index(name="Records")
             fig = px.pie(dist, names="Class", values="Records", hole=.58,
-                         color="Class", color_discrete_map={"No":"#2f6f9f","Yes":"#39a6b8"})
-            fig.update_layout(height=330, margin=dict(l=10,r=10,t=20,b=10))
-            st.plotly_chart(fig, use_container_width=True)
+                         color="Class", color_discrete_map={"No":"#2f6f9f","Yes":"#39a6b8"},
+                         template="plotly_white")
+            fig.update_layout(
+                height=330, margin=dict(l=10,r=10,t=20,b=10),
+                template="plotly_white", paper_bgcolor="#ffffff",
+                plot_bgcolor="#ffffff", font=dict(color="#172b45")
+            )
+            st.plotly_chart(fig, use_container_width=True, theme=None)
     st.markdown("#### What this system contains")
     a,b,c = st.columns(3)
     a.markdown("**Flood target**\n\nDistrict-month target preparation is available; flood-model training awaits verified non-flood labels.")
@@ -167,6 +280,16 @@ elif page == "Flood Prediction":
     )
     st.markdown("#### Source-cited flood target months")
     st.dataframe(events, use_container_width=True, hide_index=True)
+
+    if CANDIDATE_EVIDENCE_PATH.exists():
+        with st.expander("Candidate non-flood evidence under review (excluded from training)"):
+            candidates = pd.read_csv(CANDIDATE_EVIDENCE_PATH, low_memory=False)
+            st.caption(
+                "These are basin/gauge proxy candidates, not verified district-month "
+                "non-flood labels. They are displayed for research review only."
+            )
+            st.dataframe(candidates, use_container_width=True, hide_index=True)
+
     if FLOOD_COMPARISON_PATH.exists():
         st.markdown("#### Six-model flood comparison")
         st.dataframe(
@@ -217,14 +340,146 @@ elif page == "Rainfall Occurrence":
                 row[col] = col3.selectbox(col.replace("_"," "), vals, index=0) if vals else ""
             else:
                 row[col] = ""
-        chosen_model = st.selectbox("Prediction model", list(models.keys()), index=0)
+
+        ensemble_name = "Ensemble (Merge All 6 Models)"
+        model_options = list(models.keys()) + [ensemble_name]
+        chosen_model = st.selectbox("Prediction model", model_options, index=0)
         submitted = st.form_submit_button("🌧️ Predict rainfall", use_container_width=True)
+
+    
     if submitted:
         try:
-            input_df = pd.DataFrame([{c:row.get(c) for c in feature_names}], columns=feature_names)
-            model = models[chosen_model]
-            prob = float(model.predict_proba(input_df)[:,1][0])
-            threshold = float(metadata.get("thresholds", {}).get(chosen_model, .5))
+            input_df = pd.DataFrame(
+                [{c: row.get(c) for c in feature_names}],
+                columns=feature_names
+            )
+
+            ensemble_name = "Ensemble (Merge All 6 Models)"
+            results = []
+
+            # Get individual results from all six models
+            for name, model in models.items():
+                model_prob = float(model.predict_proba(input_df)[:, 1][0])
+                model_threshold = float(
+                    metadata.get("thresholds", {}).get(name, 0.5)
+                )
+                model_pred = int(model_prob >= model_threshold)
+
+                results.append({
+                    "Model": name,
+                    "Predicted Result": (
+                        "Rain expected" if model_pred else "No rain expected"
+                    ),
+                    "Rain Probability (%)": round(model_prob * 100, 2),
+                    "Decision Threshold (%)": round(model_threshold * 100, 2)
+                })
+
+            results_df = pd.DataFrame(results)
+
+            # Calculate ensemble average
+            probabilities = results_df["Rain Probability (%)"].to_numpy()
+            min_prob = float(np.min(probabilities))
+            max_prob = float(np.max(probabilities))
+            avg_prob = float(np.mean(probabilities))
+
+            if chosen_model == ensemble_name:
+                prob = avg_prob / 100
+                threshold = float(metadata.get("ensemble_threshold", 0.5))
+                pred = int(prob >= threshold)
+
+                st.markdown("### Merged Ensemble Prediction")
+
+                left, right = st.columns(2)
+                with left:
+                    st.metric(
+                        "Final predicted class",
+                        "Rain expected" if pred else "No rain expected"
+                    )
+                with right:
+                    st.metric(
+                        "Average rain probability",
+                        f"{avg_prob:.2f}%"
+                    )
+
+                st.progress(min(max(prob, 0), 1))
+
+                st.markdown("### Six-model comparison")
+                st.dataframe(
+                    results_df,
+                    use_container_width=True,
+                    hide_index=True
+                )
+
+                st.markdown("### Ensemble probability summary")
+
+                c1, c2, c3 = st.columns(3)
+                c1.metric("Minimum probability", f"{min_prob:.2f}%")
+                c2.metric("Maximum probability", f"{max_prob:.2f}%")
+                c3.metric("Average probability", f"{avg_prob:.2f}%")
+
+                st.caption(
+                    f"Probability range: {min_prob:.2f}% – {max_prob:.2f}%"
+                )
+                st.caption(
+                    f"Ensemble decision threshold: {threshold:.3f}"
+                )
+
+            else:
+                selected = results_df[results_df["Model"] == chosen_model].iloc[0]
+                prob = float(selected["Rain Probability (%)"]) / 100
+                threshold = float(
+                    metadata.get("thresholds", {}).get(chosen_model, 0.5)
+                )
+                pred = int(prob >= threshold)
+
+                left, right = st.columns(2)
+                with left:
+                    st.metric(
+                        "Predicted class",
+                        "Rain expected" if pred else "No rain expected"
+                    )
+                with right:
+                    st.metric(
+                        "Estimated probability of rain",
+                        f"{prob:.1%}"
+                    )
+
+                st.progress(min(max(prob, 0), 1))
+                st.caption(
+                    f"Decision threshold: {threshold:.3f} "
+                    "(selected on validation data, not the test set)."
+                )
+
+            st.warning(
+                "This is a model estimate for research demonstration, "
+                "not an official weather warning or operational forecast."
+            )
+
+        except Exception as e:
+            st.error(f"Prediction failed: {e}")
+            st.caption(
+                "Check that all model artifacts were created by the "
+                "matching notebook and that required Python packages are installed."
+            )
+
+
+            if chosen_model == ensemble_name:
+                # Average the six models' predicted probabilities.
+                probabilities = [
+                    float(model.predict_proba(input_df)[:, 1][0])
+                    for model in models.values()
+                ]
+                prob = float(np.mean(probabilities))
+                # 0.5 is a neutral default; no ensemble-specific
+                # validation threshold is stored in the supplied metadata.
+                threshold = float(metadata.get("ensemble_threshold", 0.5))
+            else:
+                model = models[chosen_model]
+                prob = float(model.predict_proba(input_df)[:, 1][0])
+                threshold = float(
+                    metadata.get("thresholds", {}).get(chosen_model, 0.5)
+                )
+
             pred = int(prob >= threshold)
             left,right = st.columns(2)
             with left:
@@ -233,6 +488,8 @@ elif page == "Rainfall Occurrence":
                 st.metric("Estimated probability of rain", f"{prob:.1%}")
             st.progress(min(max(prob,0),1))
             st.caption(f"Decision threshold: {threshold:.3f} (selected on validation data, not the test set).")
+            if chosen_model == ensemble_name and "ensemble_threshold" not in metadata:
+                st.caption("The merged model uses a default 0.500 threshold because an ensemble-specific validation threshold is not stored.")
             st.warning("This is a model estimate for research demonstration, not an official weather warning or operational forecast.")
         except Exception as e:
             st.error(f"Prediction failed: {e}")
@@ -251,8 +508,12 @@ elif page == "Model Comparison":
             metric = st.selectbox("Metric to visualize", metric_candidates, index=metric_candidates.index("F1 Score") if "F1 Score" in metric_candidates else 0)
             fig = px.bar(comp.sort_values(metric, ascending=False), x="Model", y=metric,
                          color=metric, color_continuous_scale="Blues", template="plotly_white")
-            fig.update_layout(height=420, showlegend=False)
-            st.plotly_chart(fig, use_container_width=True)
+            fig.update_layout(
+                height=420, showlegend=False, template="plotly_white",
+                paper_bgcolor="#ffffff", plot_bgcolor="#ffffff",
+                font=dict(color="#172b45")
+            )
+            st.plotly_chart(fig, use_container_width=True, theme=None)
         st.download_button("Download comparison CSV", comp.to_csv(index=False).encode(), "rainfall_six_model_comparison.csv", "text/csv")
     if THRESHOLD_PATH.exists():
         with st.expander("Validation-selected thresholds"):
@@ -286,11 +547,19 @@ elif page == "Historical Analysis":
             fig = px.line(trend,x="Year",y=metric,markers=True,template="plotly_white",
                           title=f"Average {metric} by year")
             fig.update_traces(line_color="#1686a7")
-            st.plotly_chart(fig,use_container_width=True)
+            fig.update_layout(
+                template="plotly_white", paper_bgcolor="#ffffff",
+                plot_bgcolor="#ffffff", font=dict(color="#172b45")
+            )
+            st.plotly_chart(fig,use_container_width=True, theme=None)
         if "Month" in view:
             monthly = view.groupby("Month",as_index=False)[metric].mean()
             fig = px.bar(monthly,x="Month",y=metric,template="plotly_white",title=f"Monthly pattern: {metric}")
-            st.plotly_chart(fig,use_container_width=True)
+            fig.update_layout(
+                template="plotly_white", paper_bgcolor="#ffffff",
+                plot_bgcolor="#ffffff", font=dict(color="#172b45")
+            )
+            st.plotly_chart(fig,use_container_width=True, theme=None)
     if len(labeled):
         st.markdown("#### Supporting rainfall labels by year")
         labels_view = labeled.copy()
@@ -298,7 +567,11 @@ elif page == "Historical Analysis":
             labels_view = labels_view[labels_view.Year.between(year_range[0],year_range[1])] if "year_range" in locals() else labels_view
             yearly = labels_view.groupby("Year")[target].mean().reset_index(name="Share labeled Yes")
             fig = px.line(yearly,x="Year",y="Share labeled Yes",template="plotly_white",markers=True)
-            st.plotly_chart(fig,use_container_width=True)
+            fig.update_layout(
+                template="plotly_white", paper_bgcolor="#ffffff",
+                plot_bgcolor="#ffffff", font=dict(color="#172b45")
+            )
+            st.plotly_chart(fig,use_container_width=True, theme=None)
     st.markdown("#### Sample records")
     st.dataframe(view.head(300),use_container_width=True,hide_index=True)
     st.caption("The charts summarize records in the supplied CSV. They are descriptive, not model forecasts.")

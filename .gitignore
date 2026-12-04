@@ -1,0 +1,19 @@
+
+# Python environments
+venv/
+.venv/
+
+# Python temporary files
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+
+# Streamlit temporary files
+.streamlit/
+
+# Editor temporary files
+*.swp
+.DS_Store
+
+# Temporary outputs
+*.log
